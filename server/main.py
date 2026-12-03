@@ -153,7 +153,10 @@ def audit(sid:str,request:Request):
 
 @app.post("/api/import")
 async def document(request:Request,name:str):
-    with db() as conn:actor(conn,request)
+    # A loopback-bound development/Codespaces instance can offer transient file conversion.
+    # Shared workspace reads and writes always require verified membership.
+    if os.environ.get("SAKI_LOCAL_IMPORT")!="1":
+        with db() as conn:actor(conn,request)
     data=bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
