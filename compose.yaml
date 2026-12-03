@@ -20,6 +20,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      SAKI_LOCAL_IMPORT: ${SAKI_LOCAL_IMPORT:-1}
       DATABASE_URL: postgresql://saki:${POSTGRES_PASSWORD:-local-development}@db/saki
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_FROM: ${SMTP_FROM:-}
