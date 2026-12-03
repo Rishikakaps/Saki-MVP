@@ -1,3 +1,35 @@
+async function xlsxParts(file){
+  const data=new Uint8Array(await file.arrayBuffer()),view=new DataView(data.buffer);
+  const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),decode=b=>new TextDecoder().decode(b);
+  let end=data.length-22;while(end>=Math.max(0,data.length-65557)&&u32(end)!==0x06054b50)end--;
+  if(end<0||u32(end)!==0x06054b50)throw Error('Invalid XLSX archive');
+  let pos=u32(end+16),total=0;const entries=new Map();
+  for(let i=0;i<u16(end+10);i++){
+    if(u32(pos)!==0x02014b50)throw Error('Invalid ZIP directory');
+    const name=decode(data.slice(pos+46,pos+46+u16(pos+28)));total+=u32(pos+24);
+    if(total>30_000_000)throw Error('Expanded workbook exceeds 30 MB');
+    entries.set(name,{size:u32(pos+20),raw:u32(pos+24),method:u16(pos+10),offset:u32(pos+42)});
+    pos+=46+u16(pos+28)+u16(pos+30)+u16(pos+32);
+  }
+  async function xml(name){
+    const r=entries.get(name);if(!r)return null;const start=r.offset+30+u16(r.offset+26)+u16(r.offset+28);
+    let bytes=data.slice(start,start+r.size);
+    if(r.method===8){const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),chunks=[];let count=0;
+      for(;;){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>r.raw||count>30_000_000){await reader.cancel();throw Error('Invalid expansion size')}chunks.push(value)}bytes=new Uint8Array(await new Blob(chunks).arrayBuffer())}
+    else if(r.method!==0)throw Error('Unsupported Excel compression');
+    const doc=new DOMParser().parseFromString(decode(bytes),'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('Invalid Excel XML');return doc;
+  }
+  const all=(root,n)=>Array.from(root?.getElementsByTagNameNS('*',n)||[]);
+  const book=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels'),strings=all(await xml('xl/sharedStrings.xml'),'si').map(si=>all(si,'t').map(t=>t.textContent).join(''));
+  const targets=Object.fromEntries(all(rels,'Relationship').map(r=>[r.getAttribute('Id'),r.getAttribute('Target')]));
+  const out=[];for(const sheet of all(book,'sheet')){
+    if(out.length>=20)throw Error('Maximum 20 sheets');const rel=targets[sheet.getAttribute('r:id')];
+    if(!rel||rel.includes('..'))continue;const doc=await xml(rel.startsWith('/')?rel.slice(1):'xl/'+rel),rows=[];
+    for(const row of all(doc,'row')){if(rows.length>=2000)throw Error('Maximum 2000 rows per sheet');const values=[];
+      for(const c of all(row,'c')){const addr=c.getAttribute('r')?.match(/^[A-Z]+/);if(!addr)continue;const col=[...addr[0]].reduce((s,t)=>s*26+t.charCodeAt(0)-64,0)-1;if(col>=96)throw Error('Maximum 96 columns');const type=c.getAttribute('t'),raw=all(c,'v')[0]?.textContent??'';values[col]=type==='s'?(strings[+raw]||''):type==='inlineStr'?all(c,'t').map(t=>t.textContent).join(''):raw}rows.push(values)}
+    out.push({source:file.name+' / '+sheet.getAttribute('name'),rows});
+  }return out;
+}
 'use strict';
 let queryTimer,epoch=0,papers=[],searchStatus='Waiting for literature search',candidate,dirty=false,busy=false,blocked=false,pushTimer;
 function displayEvidence(){const r=$('results');if(r)r.innerHTML='<p>'+h(searchStatus)+'</p>'+papers.map(p=>'<p><a target="_blank" rel="noreferrer" href="'+h(p.url)+'">'+h(p.title)+'</a></p>').join('')}
@@ -23,7 +55,7 @@ const well=(a,b)=>{if(a in c.wells)throw Error('Duplicate well '+a);c.wells[a]=S
 for(const part of parts){c.sources.push(part.source);if(c.mode==='method'){const text=part.text||part.rows?.map(r=>r.join(' ')).join('\n')||'';for(const line of text.split(/\n|(?<=\.)\s/))for(const [k,term] of Object.entries(terms))if(line.toLowerCase().includes(term)&&!c.nodes.some(n=>n.kind===k)){const n=E.node(k,0,0);n.fields.Imported=part.source+' — '+line.trim().slice(0,350);c.nodes.push(n)}}
 for(const row of part.rows||[]){const key=String(row[0]??'').trim(),value=String(row[1]??'').trim();if(c.mode==='plate'){const a=key.toUpperCase();if(E.wellIds.includes(a)&&value)well(a,value);else if(/^[A-H]$/.test(a))row.slice(1,13).forEach((v,i)=>{if(v)well(a+(i+1),v)})}
 if(c.mode==='calc'){const k=({'stock concentration':'c1','stock volume':'v1','final concentration':'c2','final volume':'v2','perwell':'perWell'})[key.toLowerCase()]||key.toLowerCase();if(['c1','c2','v1','v2','perWell','wells','excess'].includes(k)&&value&&Number.isFinite(+value)){c.calc[k]=value;if(row[2]&&['c1','v1','c2','v2'].includes(k)){const u=String(row[2]).trim().replaceAll('μ','µ'),allowed=k[0]==='v'?['µL','mL','L']:['µM','mM','ng/mL','µg/mL','mg/mL'];if(!allowed.includes(u))throw Error('Unrecognized units for '+k);c.calc[k+'u']=u}}}}}}
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const mode=$('purpose').value,ext=f.name.split('.').pop().toLowerCase(),c={name:f.name,mode,nodes:[],wells:{},calc:{},sources:[],image:''};try{if(f.size>4*1024*1024)throw Error('Choose a file under 4 MB');if(mode==='plate'&&['jpg','jpeg','png','webp'].includes(ext)){c.image=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})}else{let parts;if(ext==='csv')parts=[{source:f.name,rows:csvRows(await f.text())}];else if(ext==='txt'||ext==='md')parts=[{source:f.name,text:await f.text()}];else{const res=await fetch('/api/import?name='+encodeURIComponent(f.name),{method:'POST',headers:{Authorization:'Bearer '+(sessionStorage.getItem('saki-token')||'')},body:f});if(!res.ok)throw Error('Sign in on the full-stack service for Excel, PDF, Word and OCR imports');parts=(await res.json()).parts}parse(parts,c)}candidate=c;modal('<h2>Review '+h(f.name)+'</h2><p>'+c.nodes.length+' draft blocks · '+Object.keys(c.wells).length+' wells · '+Object.keys(c.calc).length+' calculation fields</p><pre>'+h(JSON.stringify({wells:c.wells,calculator:c.calc,passages:c.nodes.map(n=>n.fields.Imported)},null,2))+'</pre>'+(mode==='plate'?'<label><input type="checkbox" id="standard"> Save as my standard 96-well template</label>':'')+button('acceptImport','Apply import'))}catch(err){notify(err.message)}};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const mode=$('purpose').value,ext=f.name.split('.').pop().toLowerCase(),c={name:f.name,mode,nodes:[],wells:{},calc:{},sources:[],image:''};try{if(f.size>4*1024*1024)throw Error('Choose a file under 4 MB');if(mode==='plate'&&['jpg','jpeg','png','webp'].includes(ext)){c.image=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})}else{let parts;if(ext==='xlsx'&&typeof DecompressionStream!=='undefined')parts=await xlsxParts(f);else if(ext==='csv')parts=[{source:f.name,rows:csvRows(await f.text())}];else if(ext==='txt'||ext==='md')parts=[{source:f.name,text:await f.text()}];else{const res=await fetch('/api/import?name='+encodeURIComponent(f.name),{method:'POST',headers:{Authorization:'Bearer '+(sessionStorage.getItem('saki-token')||'')},body:f});if(!res.ok)throw Error('Sign in on the full-stack service for Excel, PDF, Word and OCR imports');parts=(await res.json()).parts}parse(parts,c)}candidate=c;modal('<h2>Review '+h(f.name)+'</h2><p>'+c.nodes.length+' draft blocks · '+Object.keys(c.wells).length+' wells · '+Object.keys(c.calc).length+' calculation fields</p><pre>'+h(JSON.stringify({wells:c.wells,calculator:c.calc,passages:c.nodes.map(n=>n.fields.Imported)},null,2))+'</pre>'+(mode==='plate'?'<label><input type="checkbox" id="standard"> Save as my standard 96-well template</label>':'')+button('acceptImport','Apply import'))}catch(err){notify(err.message)}};
 async function serviceAction(a,id){if(a==='file')return $('file').click();if(a==='acceptImport'){const c=candidate;if(!c)return;if(!c.image&&!c.nodes.length&&!Object.keys(c.calc).length&&!Object.keys(c.wells).length)return notify('No recognized fields. Review your source format.');const keep=$('standard')?.checked;if(modify('Imported '+c.name,()=>{const p=plan();p.files.push({name:c.name,anchors:c.sources});for(const n of c.nodes){const i=p.nodes.length;n.x=26+i%3*203;n.y=30+Math.floor(i/3)*92;p.nodes.push(n)}Object.assign(p.calc,c.calc);if(c.mode==='plate'){p.wells=c.wells;p.plateImage=c.image;if(keep)state.template={wells:clone(c.wells),image:c.image}}})){candidate=null;closeDialog();if(c.mode==='plate')view='plate';draw()}return}
 const auth=k=>document.querySelector('[data-auth="'+k+'"]')?.value;
 if(a==='send'){await api('login','POST',{email:auth('email')});notify('Check your email for a code')}
