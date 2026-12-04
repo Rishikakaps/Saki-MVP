@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 from uuid import uuid4
 
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -174,6 +175,21 @@ def issues(p):
         ]:
             if k == kind and not f.get(key):
                 review(key, "Complete " + BLOCKS[k][0] + " · " + key + ".")
+    if p.get("calc") and any(p["calc"].get(k) for k in ("c1", "c2", "v1", "v2")):
+        from .bench import solve
+
+        try:
+            status, field, message = solve(p["calc"])
+        except (OSError, ValueError, subprocess.SubprocessError):
+            flag(
+                "calc",
+                "",
+                "Bench engine unavailable. Recheck the dilution before use.",
+                "Unavailable",
+            )
+        else:
+            if status == "INPUT":
+                flag("calc", field, message, "Calculation")
     return list(dict.fromkeys(out))
 
 

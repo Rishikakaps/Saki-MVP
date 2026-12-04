@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r requirements.txt httpx
-      - run: node model/train.mjs && git diff --exit-code -- web/model.js
+      - run: node model/train.mjs && node tools/export-assets.mjs && git diff --exit-code -- web/model.js desktop/assets
       - run: node tests/core.mjs
       - run: python -m unittest discover -s tests
       - run: for f in web/*.js; do node --check "$f"; done
@@ -33,8 +33,9 @@ jobs:
       - run: node tools/build-demo.mjs && git diff --exit-code -- demo/SAKI.html
       - name: Launch the same Compose stack included in the download
         run: |
-          docker compose up --build --detach --wait
+          docker compose -f compose.yaml -f compose.pilot.yaml up --build --detach --wait
           curl --fail --silent http://127.0.0.1:8000/api/literature/Direct | python -c 'import json, sys; assert isinstance(json.load(sys.stdin)["sources"], list)'
           curl --fail --silent --data-binary 'Well,Assignment' 'http://127.0.0.1:8000/api/import?name=plate.csv' | python -c 'import json, sys; assert json.load(sys.stdin)["parts"]'
+      - run: python tests/pilot.py
       - if: always()
-        run: docker compose down
+        run: docker compose -f compose.yaml -f compose.pilot.yaml down

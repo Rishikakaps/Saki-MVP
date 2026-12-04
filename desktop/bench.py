@@ -1,5 +1,6 @@
 """The GUI calls the bundled Java engine without a shell or a system-wide Java installation."""
 
+from functools import lru_cache
 from pathlib import Path
 import os
 import shutil
@@ -18,6 +19,13 @@ else:
 
 
 def solve(form):
+    """Reuse answers for unchanged inputs as the board, issue list and audit redraw."""
+    return _solve(tuple(sorted((key, str(value)) for key, value in form.items())))
+
+
+@lru_cache(maxsize=128)
+def _solve(inputs):
+    form = dict(inputs)
     runtime = ROOT / ("bin/java.exe" if os.name == "nt" else "bin/java")
     java = str(runtime) if runtime.is_file() else shutil.which("java")
     if not java or not (ROOT / "bench.jar").is_file():

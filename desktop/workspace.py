@@ -7,8 +7,8 @@ import re
 import sqlite3
 
 from .domain import (
-    BLOCKS,
     changes,
+    empty,
     commit,
     initial,
     issues,
@@ -104,12 +104,20 @@ class Workspace:
         if not workspace:
             self.editable()
         previous = deepcopy(self.record)
-        old_plan = deepcopy(self.draft)
         try:
             yield
-            diffs = changes(old_plan, self.draft)
             if self.record == previous:
                 return
+            # Compare the destination branch with its prior version, including for owner adoption.
+            # For a fresh branch, its source draft is the natural issue baseline.
+            prior = previous["state"]
+            old_plan = prior["branches"].get(
+                self.branch, prior["branches"][previous["branch"]]
+            )["draft"]
+            diffs = changes(prior["branches"], self.state["branches"], "/branches")
+            diffs.extend(
+                changes(prior.get("template"), self.state.get("template"), "/template")
+            )
             before = {i[:3] for i in issues(old_plan)}
             after = {i[:3] for i in issues(self.draft)}
             self.state.setdefault("audit", []).append(
@@ -131,7 +139,7 @@ class Workspace:
             self.record = previous
             raise
 
-    def fork(self, name):
+    def fork(self, name, *, fresh=False):
         if (
             not re.fullmatch(r"[\w -]{1,45}", name)
             or name in self.state["branches"]
@@ -140,7 +148,9 @@ class Workspace:
             raise ValueError(
                 "Use a new name of up to 45 letters, numbers, spaces or hyphens."
             )
-        with self.edit("Created branch " + name, workspace=True):
+        with self.edit(
+            ("Created method " if fresh else "Created branch ") + name, workspace=True
+        ):
             source = self.state["branches"][self.branch]
             self.state["branches"][name] = {
                 **deepcopy(source),
@@ -149,6 +159,17 @@ class Workspace:
                 "approved": None,
             }
             self.record["branch"] = name
+            if fresh:
+                plan = empty(source["draft"]["format"])
+                plan["title"] = name
+                template = self.state.get("template")
+                if template:
+                    plan.update(
+                        wells=deepcopy(template["wells"]),
+                        plateImage=template.get("image", ""),
+                    )
+                self.state["branches"][name]["draft"] = plan
+                commit(self.state, name, "Created empty method board")
 
     def adopt(self, source, replace):
         if source == "main" or (

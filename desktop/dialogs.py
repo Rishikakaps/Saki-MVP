@@ -1,20 +1,15 @@
 """Dialogs use native widgets and return data to the workspace only after explicit acceptance."""
 
-import csv
-from pathlib import Path
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
 )
 from .bench import solve
@@ -34,7 +29,7 @@ def text_dialog(parent, title, text):
     dlg.exec()
 
 
-def calculation(parent, existing):
+def calculation(parent, existing, focus=""):
     dlg = QDialog(parent)
     dlg.setWindowTitle("Bench calculations")
     layout = QVBoxLayout(dlg)
@@ -114,5 +109,7 @@ def calculation(parent, existing):
     buttons.accepted.connect(dlg.accept)
     buttons.rejected.connect(dlg.reject)
     layout.addWidget(buttons)
+    if focus in fields:
+        fields[focus].setFocus()
     if dlg.exec() == QDialog.Accepted:
         return values()

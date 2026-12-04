@@ -30,8 +30,30 @@ def main():
 
         def verify():
             try:
-                window.add_template()
+                from PySide6.QtWidgets import QPushButton
+
+                # Click the same controls a tester uses, including opening a card's inspector.
+                next(
+                    b
+                    for b in window.findChildren(QPushButton)
+                    if b.text() == "Use format template"
+                ).click()
                 assert len(window.ws.draft["nodes"]) >= 8
+                first = window.ws.draft["nodes"][0]
+                window.inspect_node(first["id"])
+                window.entries["Reference antigen"].setText("Reference A")
+                next(
+                    b
+                    for b in window.inspect.findChildren(QPushButton)
+                    if b.text() == "Save fields"
+                ).click()
+                assert (
+                    window.ws.draft["nodes"][0]["fields"]["Reference antigen"]
+                    == "Reference A"
+                )
+                if os.environ.get("SAKI_PREVIEW_PNG"):
+                    app.processEvents()
+                    assert window.grab().save(os.environ["SAKI_PREVIEW_PNG"])
                 window.ws.fork("pilot")
                 window.refresh()
                 assert (

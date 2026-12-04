@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from desktop.domain import changes, commit, connections_valid, issues
+from desktop.domain import commit, connections_valid, issues
 from desktop.evidence import rank
 from desktop.imports import preview
 from desktop.workspace import Workspace
@@ -32,6 +32,12 @@ class DesktopTests(unittest.TestCase):
             w.state["branches"]["main"]["draft"]["title"], initial["title"]
         )
         w.adopt("variant", True)
+        self.assertTrue(
+            any(
+                change["field"] == "/branches/main/draft/title"
+                for change in w.state["audit"][-1]["changes"]
+            )
+        )
         self.assertEqual(w.branch, "main")
         self.assertEqual(w.draft["title"], "Pilot variant")
         self.assertEqual(w.state["commits"][old]["plan"]["title"], initial["title"])
@@ -52,6 +58,13 @@ class DesktopTests(unittest.TestCase):
         w.fill()
         self.assertFalse(connections_valid([["a", "b"], ["b", "a"]]))
         self.assertTrue(connections_valid([["a", "b"]]))
+
+    def test_new_method_uses_saved_plate(self):
+        self.w.state["template"] = {"wells": {"B2": "Reference"}, "image": ""}
+        self.w.fork("Study two", fresh=True)
+        self.assertEqual(self.w.draft["wells"], {"B2": "Reference"})
+        self.assertEqual(self.w.draft["nodes"], [])
+        self.assertEqual(self.w.state["branches"]["main"]["draft"]["wells"], {})
 
     def test_stale_local_window(self):
         other = Workspace(self.path)

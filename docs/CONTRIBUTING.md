@@ -50,6 +50,8 @@ docker compose -f compose.yaml -f compose.pilot.yaml up --build --detach --wait
 
 Open the local inbox at `http://127.0.0.1:8025`. Open Studio and choose **Team workspace**. Use `http://127.0.0.1:8000` for the service and request a code for `owner@example.test`. Read the code in the local inbox, sign in, create a shared copy and grant access to `member@example.test`. On the second client, request a code for the member, open the shared workspace, fork a branch, change a field and commit. Return to the owner once sync has completed. Switch to the member's branch and choose **History → Review branch**.
 
+For an automated check with disposable local inbox addresses, run `python tests/pilot.py` against the running pilot stack. It signs in two separate native clients, grants access, forks and commits, performs owner review, downloads the merged plan, checks audit actors and rejects a stale write.
+
 For a source checkout, use a second terminal with its own `SAKI_DATA_DIR` to simulate the second device. The test inbox can read every local test email. For actual remote use, configure a normal SMTP provider, real deployment secrets and HTTPS, set `SAKI_LOCAL_IMPORT=0`, and omit the pilot override. Stop the test services with `docker compose -f compose.yaml -f compose.pilot.yaml stop`. This retains the test database.
 
 ## Assay rules and model updates
@@ -76,5 +78,7 @@ python desktop_main.py --smoke-test
 ```
 
 Run the native smoke test with an empty temporary `SAKI_DATA_DIR`. It creates synthetic plans. `QT_QPA_PLATFORM=offscreen` selects the Qt headless renderer. To exercise shared storage, run PostgreSQL and set `DATABASE_URL`, install `requirements.txt` and `httpx`, then run `python -m unittest discover -s tests`. CI also boots the real Compose stack and tests browser widths.
+
+On a minimal Ubuntu 22.04 system install the Qt display libraries listed in the Linux step of `.github/workflows/desktop.yml`, including `libegl1`, `libgl1`, and `libxcb-cursor0`. A normal graphical desktop and a local display are needed for interactive use.
 
 Build native archives on the target OS after installing PyInstaller. Run `python tools/build-desktop.py`. The output is in `release/`. CI launches the packaged executable, checks canvas creation and the Java calculation, and publishes version-specific archives and SHA-256 checksums. The proof-of-concept desktop release is unsigned on Windows and ad-hoc signed on macOS. Native mobile builds, production SMTP hosting and independent scientific validation have separate acceptance criteria.

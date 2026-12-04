@@ -2,17 +2,14 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from urllib.parse import quote
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QDialog,
-    QDialogButtonBox,
     QFormLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
 )
@@ -118,6 +115,14 @@ class Sharing:
                 s.record["dirty"] = s.state != state
                 s.write()
             elif response["revision"] > rev and not s.record["dirty"]:
+                # Defer a pull while someone is typing or using an inspector dialog.
+                # The following timer tick will fetch it again after the editor is free.
+                from PySide6.QtWidgets import QApplication, QLineEdit
+
+                if QApplication.activeModalWidget() or isinstance(
+                    QApplication.focusWidget(), QLineEdit
+                ):
+                    return
                 s.apply_remote(response)
                 self.win.refresh()
             self.win.message("Shared · revision " + str(s.record["revision"]))

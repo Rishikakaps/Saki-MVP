@@ -4,22 +4,17 @@ import base64
 from copy import deepcopy
 import csv
 import json
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-from PySide6.QtCore import QMimeData, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeData, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QDrag, QPixmap
 from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
-    QFrame,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -51,11 +46,9 @@ from .domain import (
     issues,
     new_node,
     now,
-    required,
     uid,
 )
 from .imports import preview
-from .workspace import Workspace
 
 
 class Palette(QListWidget):
@@ -122,6 +115,7 @@ class Window(QMainWindow):
         self.palette = Palette()
         self.palette.setDragEnabled(True)
         rail.addWidget(self.palette, 1)
+        rail.addWidget(button("New method…", self.new_method))
         rail.addWidget(button("Add selected block", self.add_selected))
         rail.addWidget(button("Import a file…", self.import_file))
         rail.addWidget(button("Bench calculations", self.calculator))
@@ -186,6 +180,7 @@ class Window(QMainWindow):
         self.papers = QListWidget()
         layout.addWidget(self.papers)
         layout.addWidget(button("Open selected source", self.open_paper))
+        layout.addWidget(button("Attach reviewed source…", self.attach_source))
         layout.addWidget(
             button(
                 "Search in Google Scholar",
@@ -457,6 +452,9 @@ class Window(QMainWindow):
         if not item:
             return
         ident, field, _, _ = item.data(Qt.UserRole)
+        if ident == "calc":
+            self.calculator(focus=field)
+            return
         self.tabs.setCurrentIndex(0)
         if ident in BLOCKS:
             self.add(ident)
@@ -465,6 +463,11 @@ class Window(QMainWindow):
         self.refresh()
         if field in getattr(self, "entries", {}):
             self.entries[field].setFocus()
+
+    def new_method(self):
+        name = self.ask("New method board", "Method name")
+        if name:
+            self.run(lambda: self.ws.fork(name, fresh=True))
 
     def fork(self):
         name = self.ask("Branch from current draft", "New branch name")
@@ -637,8 +640,8 @@ class Window(QMainWindow):
         layout.addWidget(label)
         dlg.exec()
 
-    def calculator(self):
-        values = dialogs.calculation(self, self.ws.draft["calc"])
+    def calculator(self, checked=False, *, focus=""):
+        values = dialogs.calculation(self, self.ws.draft["calc"], focus)
         if values is not None:
             self.edit(
                 "Saved bench calculation inputs and units",
@@ -677,7 +680,21 @@ class Window(QMainWindow):
             ]
         )
         lines.extend(k + "   " + str(v) for k, v in p.get("calc", {}).items() if str(v))
+        if any(p["calc"].get(k) for k in ("c1", "c2", "v1", "v2")):
+            from .bench import solve
+
+            try:
+                lines.append(solve(p["calc"])[2])
+            except (ValueError, OSError, subprocess.SubprocessError):
+                lines.append("Bench calculation unavailable")
         for title, values in [
+            (
+                "Reviewed literature",
+                [
+                    r["title"] + " — " + r["url"] + " — " + r["note"]
+                    for r in p.get("evidence", [])
+                ],
+            ),
             ("Open issues", [v[2] for v in issues(p)]),
             ("Recorded exceptions", list(p.get("exceptions", {}).values())),
             ("Observations", list(p.get("observed", {}).values())),
@@ -844,7 +861,7 @@ class Window(QMainWindow):
                 item = QListWidgetItem(
                     entry["title"] + "\n" + entry["provider"] + " · " + entry["access"]
                 )
-                item.setData(Qt.UserRole, entry["url"])
+                item.setData(Qt.UserRole, entry)
                 self.papers.addItem(item)
 
         if (
@@ -868,10 +885,34 @@ class Window(QMainWindow):
 
         self.jobs.submit(lambda: evidence.search(fmt, terms, api), done, failed)
 
+    def attach_source(self):
+        item = self.papers.currentItem()
+        if not item:
+            return
+        note = self.ask(
+            "Attach a reviewed source",
+            "Passage location and why it applies to this method",
+        )
+        if not note:
+            return
+        entry = item.data(Qt.UserRole)
+        ref = {key: entry[key] for key in ("title", "url", "provider", "access")}
+        ref.update(
+            id=uid(),
+            note=note,
+            step=self.selected or None,
+            at=now(),
+            baseRevision=self.ws.state["branches"][self.ws.branch]["head"],
+        )
+        self.edit(
+            "Attached reviewed literature source",
+            lambda: self.ws.draft.setdefault("evidence", []).append(ref),
+        )
+
     def open_paper(self):
         item = self.papers.currentItem()
         if item:
-            QDesktopServices.openUrl(QUrl(item.data(Qt.UserRole)))
+            QDesktopServices.openUrl(QUrl(item.data(Qt.UserRole)["url"]))
 
     def closeEvent(self, e):
         self.jobs.close()
