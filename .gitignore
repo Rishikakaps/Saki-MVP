@@ -5,3 +5,11 @@ node_modules/
 playwright-report/
 test-results/
 local-data/
+
+# Reproducible native build outputs and local state.
+desktop/runtime/
+build/
+dist/
+release/
+*.spec
+*.sqlite3*

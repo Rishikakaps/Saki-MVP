@@ -1,0 +1,156 @@
+{
+  "blocks": {
+    "sample": [
+      "Sample & matrix",
+      "S",
+      "#d4e9e1",
+      [
+        "Reference antigen",
+        "Matrix",
+        "Other antigens"
+      ]
+    ],
+    "capture": [
+      "Capture antibody",
+      "C",
+      "#cde5ec",
+      [
+        "Reagent ID",
+        "Documented target",
+        "Source"
+      ]
+    ],
+    "primary": [
+      "Primary antibody",
+      "P",
+      "#d7e5f2",
+      [
+        "Reagent ID",
+        "Documented target",
+        "Known cross-reactants",
+        "Source"
+      ]
+    ],
+    "detector": [
+      "Detection antibody",
+      "D",
+      "#dadff2",
+      [
+        "Reagent ID",
+        "Documented target",
+        "Known cross-reactants",
+        "Source"
+      ]
+    ],
+    "secondary": [
+      "Secondary antibody",
+      "2",
+      "#eadff2",
+      [
+        "Reagent ID",
+        "Recognizes primary",
+        "Source"
+      ]
+    ],
+    "competitor": [
+      "Competitor",
+      "±",
+      "#eadff2",
+      [
+        "Format description",
+        "Reference material",
+        "Expected signal direction",
+        "Source"
+      ]
+    ],
+    "block": [
+      "Blocking buffer",
+      "B",
+      "#f2e5cc",
+      [
+        "Buffer ID",
+        "Source"
+      ]
+    ],
+    "wash": [
+      "Wash buffer",
+      "W",
+      "#cde8e5",
+      [
+        "Buffer ID",
+        "Source"
+      ]
+    ],
+    "timing": [
+      "Incubation record",
+      "T",
+      "#f3e2c9",
+      [
+        "Planned minutes",
+        "Source minimum minutes",
+        "Source maximum minutes",
+        "Source"
+      ]
+    ],
+    "readout": [
+      "Detection & substrate",
+      "R",
+      "#dfe8c9",
+      [
+        "Detection mode",
+        "Label enzyme",
+        "Substrate",
+        "Documented compatible enzyme",
+        "Source"
+      ]
+    ],
+    "storage": [
+      "Storage & exposure",
+      "°",
+      "#f0dfd5",
+      [
+        "Reagent ID",
+        "Measured temperature °C",
+        "Documented minimum °C",
+        "Documented maximum °C",
+        "Source"
+      ]
+    ],
+    "controls": [
+      "Controls & readout",
+      "Q",
+      "#d9e8d7",
+      [
+        "Blank label",
+        "Reference control",
+        "Readout unit"
+      ]
+    ],
+    "note": [
+      "Method note",
+      "N",
+      "#e6e6de",
+      [
+        "Notes",
+        "Source"
+      ]
+    ]
+  },
+  "formats": {
+    "Direct": [
+      "primary"
+    ],
+    "Indirect": [
+      "primary",
+      "secondary"
+    ],
+    "Sandwich": [
+      "capture",
+      "detector"
+    ],
+    "Competitive": [
+      "competitor",
+      "detector"
+    ]
+  }
+}

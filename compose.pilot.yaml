@@ -1,0 +1,14 @@
+# A loopback-only development inbox lets two testers use the real OTP and membership routes.
+# Keep this override out of public deployments.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    ports:
+      - "127.0.0.1:8025:8025"
+  app:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: saki@local.test
+      SAKI_DEV_MAIL: "1"
+      LOGIN_SECRET: local-inbox-development-only

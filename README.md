@@ -1,12 +1,24 @@
-# SAKI Method Board
+# SAKI Studio
 
-Plan and review a reference-protein ELISA in a browser. The same method schema supports direct, indirect, sandwich and competitive formats. The initial audience is a student planning an experiment with a supervisor.
+SAKI Studio is a native desktop workspace for planning and reviewing a reference-protein ELISA. Choose direct, indirect, sandwich or competitive ELISA. Drag a block from the library into the canvas, select it to inspect its fields, and commit a version before taking the plan to the bench.
 
-## Try the first build
+## Run the desktop application
+
+Download the archive for your operating system from [GitHub Releases](https://github.com/Rishikakaps/Saki-MVP/releases). Extract the entire folder. On macOS open **SAKI Studio.app** (choose arm64 for Apple silicon or x86_64 for Intel). On Windows open **SAKI Studio.exe** in the extracted folder. On Linux run **SAKI Studio** from the extracted folder. The release bundles Qt, Python, the fitted evidence model and a small Java runtime. The macOS pilot uses ad-hoc signing. It has not been Apple-notarized.
+
+The installed app opens its own native window and saves personal boards on the device. To collaborate, everyone connects to the same Python service in **Team workspace**. Enter the service URL, request a single-use email code and sign in. The owner creates a shared copy and grants access by email. Members can fork their own branches. The owner reviews changes against main, approves a variant or adopts its draft. Keep the service reachable from each device. An internet-facing deployment requires HTTPS, working SMTP and a configured login secret.
+
+Start the shared service using `docker compose up --build --detach --wait`. The default Compose port binds to loopback for local use. A collaborator on another computer needs a reachable HTTPS service URL. For a local development inbox with two test identities, see [the contributor guide](docs/CONTRIBUTING.md). The desktop app works without Docker when using a personal board or connecting to an existing server.
+
+## Work on the code
+
+[Contributor guide](docs/CONTRIBUTING.md) covers setup, ownership by module, the write and sync paths, test commands and release packaging. [Scientific review and launch criteria](https://github.com/Rishikakaps/Saki-MVP/issues/1) track independent validation. Native mobile binaries are a later milestone. A responsive browser preview is available for phone testing.
+
+## Optional browser preview and local service
 
 **[Open the hosted Method Board](https://rishikakaps.github.io/Saki-MVP/)** on a phone or laptop. The hosted preview saves drafts on the current device.
 
-**[Download the full application ZIP](https://github.com/Rishikakaps/Saki-MVP/archive/refs/heads/main.zip)** for the laptop pilot. Extract the folder and start Docker with Compose v2 or newer. On macOS double-click **Start SAKI.command**. On Windows double-click **Start SAKI.cmd**. On Linux run `sh "Start SAKI.command"`. The launcher builds the API and literature worker, starts PostgreSQL and opens the dashboard at `http://127.0.0.1:8000`. Allow internet access during the first build to download the container images and dependencies. The local URL belongs to the laptop. For shared phone access and email login use a common HTTPS deployment and the email settings below. To stop the local app while retaining shared records, run `docker compose stop` in the extracted folder.
+**[Download the service source ZIP](https://github.com/Rishikakaps/Saki-MVP/archive/refs/heads/main.zip)** for the laptop pilot. Extract the folder and start Docker with Compose v2 or newer. On macOS double-click **Start SAKI.command**. On Windows double-click **Start SAKI.cmd**. On Linux run `sh "Start SAKI.command"`. The launcher builds the API and literature worker, starts PostgreSQL and opens the dashboard at `http://127.0.0.1:8000`. Allow internet access during the first build to download the container images and dependencies. The local URL belongs to the laptop. For shared phone access and email login use a common HTTPS deployment and the email settings below. To stop the local app while retaining shared records, run `docker compose stop` in the extracted folder.
 
 **[Download the standalone board](https://github.com/Rishikakaps/Saki-MVP/raw/refs/heads/main/demo/SAKI.html).** Open the downloaded HTML file in a modern desktop browser. Choose an ELISA format and use **Use format template**, or drag a block from the library. On a narrow screen, tap **＋ Blocks**. This edition saves on the current device. Keep a backup using **Bench sheet → Export workspace**.
 
