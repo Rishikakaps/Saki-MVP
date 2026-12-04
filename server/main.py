@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
 from .reader import read_document
+from . import literature
 
 app = FastAPI(title="SAKI")
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +26,7 @@ def db():
 @app.on_event("startup")
 def startup():
     with db() as conn:
+        conn.execute(literature.SCHEMA)
         conn.execute("""CREATE TABLE IF NOT EXISTS login_code (email text PRIMARY KEY, digest text, issued timestamptz, tries int);
         CREATE TABLE IF NOT EXISTS session_token (digest text PRIMARY KEY, email text, expires timestamptz);
         CREATE TABLE IF NOT EXISTS workspace (id text PRIMARY KEY, owner text, state jsonb, revision bigint);
@@ -50,6 +52,17 @@ def grant(conn,sid,email,lock=False):
     return row
 def event(conn,sid,email,rev,detail):
     conn.execute("INSERT INTO review_event(space,actor,revision,detail) VALUES (%s,%s,%s,%s)",[sid,email,rev,Jsonb(detail)])
+
+@app.get("/api/literature/{fmt}")
+def literature_for_format(fmt: str):
+    if fmt not in literature.FORMATS:
+        raise HTTPException(404, "Unknown assay format")
+    with db() as conn:
+        rows = conn.execute("""SELECT provider, checked, refreshed, failed, records
+                             FROM literature_snapshot WHERE format=%s ORDER BY provider""", [fmt]).fetchall()
+    return {"sources": [{"provider": name, "checked": at, "refreshed": good, "failed": failed, "records": records}
+                        for name, at, good, failed, records in rows]}
+
 
 @app.post("/api/login")
 def login(body:dict):

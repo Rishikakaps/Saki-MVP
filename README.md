@@ -4,6 +4,10 @@ Plan and review a reference-protein ELISA in a browser. The same method schema s
 
 ## Try the first build
 
+**[Open the hosted Method Board](https://rishikakaps.github.io/Saki-MVP/)** on a phone or laptop. The hosted preview saves drafts on the current device.
+
+**[Download the full application ZIP](https://github.com/Rishikakaps/Saki-MVP/archive/refs/heads/main.zip)** for the laptop pilot. Extract the folder and start Docker with Compose v2 or newer. On macOS double-click **Start SAKI.command**. On Windows double-click **Start SAKI.cmd**. On Linux run `sh "Start SAKI.command"`. The launcher builds the API and literature worker, starts PostgreSQL and opens the dashboard at `http://127.0.0.1:8000`. Allow internet access during the first build to download the container images and dependencies. The local URL belongs to the laptop. For shared phone access and email login use a common HTTPS deployment and the email settings below. To stop the local app while retaining shared records, run `docker compose stop` in the extracted folder.
+
 **[Download the standalone board](https://github.com/Rishikakaps/Saki-MVP/raw/refs/heads/main/demo/SAKI.html).** Open the downloaded HTML file in a modern desktop browser. Choose an ELISA format and use **Use format template**, or drag a block from the library. On a narrow screen, tap **＋ Blocks**. This edition saves on the current device. Keep a backup using **Bench sheet → Export workspace**.
 
 **[Launch the full stack in GitHub Codespaces](https://codespaces.new/Rishikakaps/Saki-MVP).** Open forwarded port 8000 when the containers finish starting. Alternatively run `docker compose up --build` from the repository root and open `http://localhost:8000`. PostgreSQL retains shared revisions in a named volume. PDF, scanned PDF, Word and image OCR run in the full-stack service. Local development enables transient import on a loopback-bound port. Set `SAKI_LOCAL_IMPORT=0` before exposing a shared service.
@@ -28,7 +32,7 @@ GitHub Pages serves the static board. GitHub Actions must be selected under repo
 
 The board immediately checks the selected format for missing records, reported cross-reactant overlap, documented enzyme compatibility and numeric intervals. Users can record source-backed exceptions. These checks cover declared evidence. A zero-alert screen is not a statement of assay validity.
 
-The open board searches Europe PMC on edits and every five minutes while visible. Queries use the format and generic research terms. Uploaded documents and user-entered reagent details stay out of the search. The browser ranks returned metadata and abstracts with the fitted topic model and links to publisher or repository access. A failed search visibly falls back to the reference handbook.
+The full stack includes a background worker. It refreshes Europe PMC article records and Crossref book-chapter metadata for each format every 30 minutes while the service runs, including when the board is closed. The API shares these cached results among clients and retains the last successful list when a source fails. The board ranks titles and available abstracts locally after edits. Static and offline-file editions use Europe PMC directly when online. Each result links to the source and identifies access when known. The Google Scholar link opens a manual search for that format. Queries use public format names. Finding a paper by title or abstract does not verify an experimental claim inside the full text.
 
 Run `node model/train.mjs` to regenerate the shipped weights from 25 synthetic observations across five topics. This is an initial supervised model. Independent passage labels, a retrieval baseline comparison and per-format false-alert and miss rates are tracked in [issue 1](https://github.com/Rishikakaps/Saki-MVP/issues/1).
 

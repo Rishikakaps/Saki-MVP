@@ -16,6 +16,11 @@ services:
     build: .
     ports:
       - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
     depends_on:
       db:
         condition: service_healthy
@@ -28,5 +33,13 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       LOGIN_SECRET: ${LOGIN_SECRET:-}
+  literature:
+    build: .
+    command: ["python", "-m", "server.literature"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://saki:${POSTGRES_PASSWORD:-local-development}@db/saki
 volumes:
   records:

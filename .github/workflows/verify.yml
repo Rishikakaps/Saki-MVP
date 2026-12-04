@@ -30,3 +30,11 @@ jobs:
       - run: for f in web/*.js; do node --check "$f"; done
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/browser.py
+      - run: node tools/build-demo.mjs && git diff --exit-code -- demo/SAKI.html
+      - name: Launch the same Compose stack included in the download
+        run: |
+          docker compose up --build --detach --wait
+          curl --fail --silent http://127.0.0.1:8000/api/literature/Direct | python -c 'import json, sys; assert isinstance(json.load(sys.stdin)["sources"], list)'
+          curl --fail --silent --data-binary 'Well,Assignment' 'http://127.0.0.1:8000/api/import?name=plate.csv' | python -c 'import json, sys; assert json.load(sys.stdin)["parts"]'
+      - if: always()
+        run: docker compose down

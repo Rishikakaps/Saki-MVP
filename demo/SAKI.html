@@ -183,10 +183,69 @@ async function xlsxParts(file){
 }
 'use strict';
 let queryTimer,epoch=0,papers=[],searchStatus='Waiting for literature search',candidate,dirty=false,busy=false,blocked=false,pushTimer;
-function displayEvidence(){const r=$('results');if(r)r.innerHTML='<p>'+h(searchStatus)+'</p>'+papers.map(p=>'<p><a target="_blank" rel="noreferrer" href="'+h(p.url)+'">'+h(p.title)+'</a></p>').join('')}
-function monitor(){clearTimeout(queryTimer);const gen=++epoch;queryTimer=setTimeout(async()=>{searchStatus='Searching Europe PMC';displayEvidence();const q='"ELISA" AND "'+plan().format+'" AND (immunoassay OR validation)';
-try{const res=await fetch('https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&pageSize=12&resultType=core&query='+encodeURIComponent(q),{signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error();const data=await res.json();if(gen!==epoch)return;const terms=E.issues(plan()).map(i=>i.text).join(' ')||'controls and calibration';papers=(data.resultList?.result||[]).map(x=>({title:x.title,url:'https://europepmc.org/article/'+encodeURIComponent(x.source)+'/'+encodeURIComponent(x.id),score:rankEvidence(terms,(x.title||'')+' '+(x.abstractText||''))})).sort((a,b)=>b.score-a.score).slice(0,5);searchStatus='Ranked literature leads · '+new Date().toLocaleTimeString()+' · applicability requires review'}
-catch{if(gen!==epoch)return;papers=[{title:'Assay Guidance Manual — Immunoassay Methods',url:'https://www.ncbi.nlm.nih.gov/books/NBK92434/'}];searchStatus='Live search unavailable. Showing the reference handbook.'}displayEvidence()},900)}
+const paperCache = new Map();
+const CACHE_MS = 300000;
+let shownFormat = '';
+function displayEvidence() {
+  const container = $('results');
+  if (!container) return;
+  const scholar = 'https://scholar.google.com/scholar?q=' + encodeURIComponent(plan().format + ' ELISA immunoassay validation');
+  container.innerHTML = '<p>' + h(searchStatus) + '</p>' + papers.map(p =>
+    '<p><a target="_blank" rel="noreferrer" href="' + h(p.url) + '">' + h(p.title) +
+    '</a><br><small>' + h(p.provider + ' · ' + p.access) + '</small></p>').join('') +
+    '<p><a href="' + h(scholar) + '" target="_blank" rel="noreferrer">Continue this search in Google Scholar ↗</a></p>';
+}
+async function loadPapers(format) {
+  // Coalesce edits and requests across branches. Only the format leaves the device.
+  const cached = paperCache.get(format);
+  if (cached && Date.now() < cached.expires) return cached.value;
+  const value = (async () => {
+    if (location.protocol !== 'file:' && !location.hostname.endsWith('.github.io')) {
+      try {
+        const data = await api('literature/' + encodeURIComponent(format));
+        const sources = data.sources.filter(s => s.refreshed);
+        if (sources.length) {
+          const notes = data.sources.map(s => s.provider + (s.failed ? ' (refresh failed)' : ''));
+          const stamp = Math.min(...sources.map(s => Date.parse(s.refreshed)));
+          return {records: sources.flatMap(s => s.records.map(r => ({...r, provider: s.provider}))),
+            status: notes.join(' + ') + ' · oldest source update ' + new Date(stamp).toLocaleString()};
+        }
+      } catch { /* The static build and a starting worker use direct discovery. */ }
+    }
+    const query = '"ELISA" AND "' + format + '" AND (immunoassay OR validation)';
+    const res = await fetch('https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&pageSize=12&resultType=core&query=' + encodeURIComponent(query), {signal: AbortSignal.timeout(9000)});
+    if (!res.ok) throw Error('Search unavailable');
+    const data = await res.json();
+    return {status: 'Europe PMC · ' + new Date().toLocaleTimeString(), records: data.resultList.result.map(x => ({
+      title: x.title, abstract: x.abstractText || '', provider: 'Europe PMC',
+      access: x.isOpenAccess === 'Y' ? 'Open access' : 'Check publisher access',
+      url: 'https://europepmc.org/article/' + encodeURIComponent(x.source) + '/' + encodeURIComponent(x.id)}))};
+  })();
+  paperCache.set(format, {expires: Date.now() + CACHE_MS, value});
+  try {return await value} catch (err) {paperCache.delete(format); throw err}
+}
+function monitor() {
+  clearTimeout(queryTimer);
+  const gen = ++epoch, format = plan().format;
+  if (shownFormat !== format) {
+    shownFormat = format; papers = []; searchStatus = 'Checking literature'; displayEvidence();
+  }
+  queryTimer = setTimeout(async () => {
+    try {
+      const result = await loadPapers(format);
+      if (gen !== epoch) return;
+      const terms = E.issues(plan()).map(i => i.text).join(' ') || 'controls and calibration';
+      papers = result.records.map(p => ({...p, score: rankEvidence(terms, p.title + ' ' + p.abstract)}))
+        .sort((a, b) => b.score - a.score).slice(0, 8);
+      searchStatus = result.status + (papers.length ? ' · review applicability before citing' : ' · no matching records returned');
+    } catch {
+      if (gen !== epoch) return;
+      papers = [{title:'Assay Guidance Manual — Immunoassay Methods', url:'https://www.ncbi.nlm.nih.gov/books/NBK92434/', provider:'NCBI Bookshelf', access:'Reference handbook'}];
+      searchStatus = 'Live search unavailable. Showing the reference handbook.';
+    }
+    displayEvidence();
+  }, 900);
+}
 setInterval(()=>{if(!document.hidden)monitor()},300000);
 async function api(path,method='GET',body){const token=sessionStorage.getItem('saki-token');const res=await fetch('/api/'+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});let data;try{data=await res.json()}catch{throw Error('Open the full-stack service to use shared accounts and document processing.')}if(!res.ok){const err=Error(typeof data.detail==='string'?data.detail:'Service unavailable');err.code=res.status;throw err}return data}
 function queueSync(){dirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(push,600)}
