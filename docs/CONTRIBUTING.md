@@ -30,6 +30,14 @@ The first window is a personal ELISA board. Click **Use format template**, selec
 | Package an executable | `tools/build-desktop.py`, `.github/workflows/desktop.yml` | Bundle Qt, Python and Java per OS, smoke-test that exact executable, then publish |
 | Maintain the browser preview | `web/`, `tools/build-demo.mjs` | Separate lightweight client using the same workspace document |
 
+## Method Board gestures
+
+The first library item carries `assay:<format>` in the same drag format as individual steps. Dropping it calls `desktop/assay_group.py` once inside a workspace transaction. Each child is a normal node with an optional group ID. The frame derives its bounds from its members. Dragging its header translates the members together. Documents without groups continue to render as individual cards.
+
+The filled right port is an output, the hollow left port is an input. A drag previews the wire. Releasing on a compatible port adds a directed dependency after checking for self-links, duplicates and cycles. Multiple inputs are represented by separate edge pairs and can be removed individually in the step inspector. Shared drafts and history serialize these same IDs.
+
+The native theme assigns both foregrounds and surfaces in the Qt palette, including detached dropdowns and inactive windows. Run `QT_QPA_PLATFORM=offscreen python tests/qt_board.py` to exercise drag/drop, wiring, group movement, persistence and contrast under an initially dark system palette.
+
 ## Follow an edit
 
 1. A card is identified by a UUID. Qt emits the card's ID and its final coordinates when the mouse is released. The window passes the operation and a reason to `Workspace.edit`.

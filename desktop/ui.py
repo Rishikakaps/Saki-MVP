@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 from . import dialogs, evidence
 from .account import Jobs, Sharing
 from .board import Board
+from .assay_group import TEMPLATE_PREFIX, CARD_HEIGHT, insert_group
 from .domain import (
     BLOCKS,
     FORMATS,
@@ -52,13 +53,18 @@ from .imports import preview
 
 
 class Palette(QListWidget):
+    def mimeData(self, items):
+        mime = QMimeData()
+        if items:
+            mime.setData(
+                "application/x-saki-block", items[0].data(Qt.UserRole).encode()
+            )
+        return mime
+
     def startDrag(self, _):
         if not self.currentItem():
             return
-        mime = QMimeData()
-        mime.setData(
-            "application/x-saki-block", self.currentItem().data(Qt.UserRole).encode()
-        )
+        mime = self.mimeData([self.currentItem()])
         drag = QDrag(self)
         drag.setMimeData(mime)
         drag.exec(Qt.CopyAction)
@@ -232,6 +238,9 @@ class Window(QMainWindow):
         self.palette.itemDoubleClicked.connect(lambda _: self.add_selected())
         self.canvas.dropped.connect(self.add)
         self.canvas.moved.connect(self.move)
+        self.canvas.group_moved.connect(self.move_group)
+        self.canvas.linked.connect(self.connect_steps)
+        self.canvas.hint.connect(self.message)
         self.canvas.picked.connect(self.inspect_node)
         self.findings.itemDoubleClicked.connect(lambda _: self.open_issue())
         self.plate.cellDoubleClicked.connect(self.edit_well)
@@ -271,6 +280,16 @@ class Window(QMainWindow):
     def library(self, *_):
         self.palette.clear()
         fmt = self.ws.draft["format"]
+        title = fmt + " ELISA"
+        if self.find.text().casefold() in ("Standard assay " + title).casefold():
+            item = QListWidgetItem(title + "\nStandard assay · drag to board")
+            item.setData(Qt.UserRole, TEMPLATE_PREFIX + fmt)
+            item.setToolTip("Insert the complete assay with arranged, editable steps")
+            font = item.font()
+            font.setBold(True)
+            item.setFont(font)
+            item.setBackground(QColor("#d9ece0"))
+            self.palette.addItem(item)
         special = {k for group in FORMATS.values() for k in group}
         for key, (label, icon, color, _) in BLOCKS.items():
             if (
@@ -346,7 +365,10 @@ class Window(QMainWindow):
             self.edit("Renamed method", lambda: self.ws.draft.update(title=v))
 
     def add_template(self):
-        self.run(self.ws.fill)
+        if not self.ws.draft["nodes"]:
+            self.add(TEMPLATE_PREFIX + self.ws.draft["format"], 20, 20)
+        else:
+            self.run(self.ws.fill)
 
     def add_selected(self):
         item = self.palette.currentItem()
@@ -355,6 +377,18 @@ class Window(QMainWindow):
 
     def add(self, kind, x=None, y=None):
         p = self.ws.draft
+        if kind.startswith(TEMPLATE_PREFIX):
+            fmt = kind[len(TEMPLATE_PREFIX) :]
+            if x is None or y is None:
+                x, y = 20, max(
+                    (n["y"] + CARD_HEIGHT + 48 for n in p["nodes"]), default=20
+                )
+            self.tabs.setCurrentIndex(0)
+            self.edit(
+                "Inserted standard " + fmt + " ELISA group",
+                lambda: insert_group(p, fmt, x, y),
+            )
+            return
         n = new_node(kind, len(p["nodes"]), x, y)
         self.selected = n["id"]
         self.edit("Added " + BLOCKS[kind][0], lambda: p["nodes"].append(n))
@@ -370,10 +404,44 @@ class Window(QMainWindow):
 
         QTimer.singleShot(0, save)
 
+    def move_group(self, gid, dx, dy):
+        # Finish the native mouse event before rebuilding the scene and deleting its items.
+        def save():
+            def translate():
+                for n in self.ws.draft["nodes"]:
+                    if n.get("group") == gid:
+                        n["x"] += dx
+                        n["y"] += dy
+
+            self.edit("Moved ELISA group", translate)
+
+        QTimer.singleShot(0, save)
+
+    def connect_steps(self, source, target):
+        p = self.ws.draft
+        if source == target:
+            self.message("Choose a different step for the end of the arrow.")
+            return
+        if [source, target] in p["edges"]:
+            self.message("These steps are already connected.")
+            return
+        proposed = [*p["edges"], [source, target]]
+        if not connections_valid(proposed):
+            self.message("That arrow would create a circular dependency.")
+            return
+        self.edit(
+            "Connected "
+            + BLOCKS[self.node(source)["kind"]][0]
+            + " to "
+            + BLOCKS[self.node(target)["kind"]][0],
+            lambda: p.update(edges=proposed),
+        )
+
     def inspect_node(self, ident):
         self.selected = ident
         n = self.node(ident)
         pane, layout = widget_layout()
+        pane.setObjectName("inspectorPane")
         layout.addWidget(QLabel("STEP INSPECTOR"))
         if not n:
             note = QLabel("Select a block to see its fields and dependencies.")
@@ -394,27 +462,35 @@ class Window(QMainWindow):
             clip.setWordWrap(True)
             layout.addWidget(clip)
         layout.addWidget(QLabel("Depends on"))
-        dep = QComboBox()
-        dep.addItem("Independent", "")
         p = self.ws.draft
+        # Multiple upstream steps can feed one card. Ordinary field edits must keep every wire.
+        dependencies = QListWidget()
+        dependencies.setMaximumHeight(116)
+        parents = {a for a, b in p["edges"] if b == ident}
         for other in p["nodes"]:
-            if other["id"] != ident:
-                dep.addItem(
-                    BLOCKS[other["kind"]][0] + " · " + other["id"][:5], other["id"]
-                )
-        parent = next((a for a, b in p["edges"] if b == ident), "")
-        dep.setCurrentIndex(max(0, dep.findData(parent)))
-        layout.addWidget(dep)
+            if other["id"] == ident:
+                continue
+            item = QListWidgetItem(BLOCKS[other["kind"]][0] + " · " + other["id"][:5])
+            item.setData(Qt.UserRole, other["id"])
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if other["id"] in parents else Qt.Unchecked)
+            dependencies.addItem(item)
+        layout.addWidget(dependencies)
         why = QLineEdit()
         why.setPlaceholderText("Reason for this edit")
         layout.addWidget(why)
 
         def save():
             edits = {k: w.text().strip() for k, w in self.entries.items()}
-            dependency = dep.currentData()
-            edges = [edge for edge in p["edges"] if edge[1] != ident]
-            if dependency:
-                edges.append([dependency, ident])
+            chosen = {
+                dependencies.item(i).data(Qt.UserRole)
+                for i in range(dependencies.count())
+                if dependencies.item(i).checkState() == Qt.Checked
+            }
+            edges = [
+                edge for edge in p["edges"] if edge[1] != ident or edge[0] in chosen
+            ]
+            edges.extend([parent, ident] for parent in sorted(chosen - parents))
             if not connections_valid(edges):
                 self.warn("This dependency would create a cycle.")
                 return
@@ -438,6 +514,9 @@ class Window(QMainWindow):
 
             def apply():
                 p["nodes"].remove(n)
+                gid = n.get("group")
+                if gid and not any(step.get("group") == gid for step in p["nodes"]):
+                    p["groups"] = [g for g in p.get("groups", []) if g["id"] != gid]
                 p["edges"] = [edge for edge in p["edges"] if ident not in edge]
 
             self.selected = ""
@@ -918,23 +997,3 @@ class Window(QMainWindow):
         self.jobs.close()
         self.ws.db.close()
         super().closeEvent(e)
-
-
-STYLE = """
-QWidget {font-family: 'Inter','Segoe UI','Helvetica Neue',sans-serif;font-size:13px;color:#203b32}
-QMainWindow,QTabWidget::pane,QScrollArea {background:#f6f7f4}
-#header {background:#183e34;padding:5px}
-#brand {color:white;font-size:17px;font-weight:650;padding:3px 12px}
-#header QPushButton {background:#e1eee6}
-#rail {background:#e9eee8}
-#title {font-size:20px;font-weight:600}
-QPushButton,QComboBox,QLineEdit {background:white;border:1px solid #c7d3cb;border-radius:5px;padding:5px}
-QPushButton:hover {background:#e2efe6;border-color:#679482}
-QPushButton:pressed {background:#c4dfd0}
-QTabBar::tab {background:#edf1ed;padding:8px 11px}
-QTabBar::tab:selected {background:white;color:#176352;border-bottom:2px solid #39816c}
-QListWidget,QTableWidget,QPlainTextEdit {background:white;border:1px solid #d4ded6;border-radius:5px}
-QListWidget::item {padding:5px}
-QListWidget::item:selected {background:#c9e3d4;color:#173f30}
-QStatusBar {background:#e7efe9}
-"""

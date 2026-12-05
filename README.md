@@ -2,6 +2,8 @@
 
 SAKI Studio is a native desktop workspace for planning and reviewing a reference-protein ELISA. Choose direct, indirect, sandwich or competitive ELISA. Drag a block from the library into the canvas, select it to inspect its fields, and commit a version before taking the plan to the bench.
 
+Drag the **standard assay** item at the top of the library onto the dotted board to insert the selected ELISA format with its steps already arranged. Drag the group header to move the whole assay or select a step to edit it. Drag a filled circle on the right of one card to a hollow circle on the left of another to connect them. The inspector lists incoming dependencies.
+
 ## Run the desktop application
 
 Download the archive for your operating system from [GitHub Releases](https://github.com/Rishikakaps/Saki-MVP/releases). Extract the entire folder. On macOS open **SAKI Studio.app** (choose arm64 for Apple silicon or x86_64 for Intel). On Windows open **SAKI Studio.exe** in the extracted folder. On Linux run **SAKI Studio** from the extracted folder. The release bundles Qt, Python, the fitted evidence model and a small Java runtime. The macOS pilot uses ad-hoc signing. It has not been Apple-notarized.

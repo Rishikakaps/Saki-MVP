@@ -8,14 +8,14 @@ import sys
 def main():
     from PySide6.QtCore import QStandardPaths
     from PySide6.QtWidgets import QApplication
-    from desktop.ui import STYLE, Window
+    from desktop.ui import Window
+    from desktop.theme import apply_theme
     from desktop.workspace import Workspace
 
     app = QApplication(sys.argv)
     app.setApplicationName("SAKI Studio")
     app.setOrganizationName("SAKI")
-    app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
+    apply_theme(app)
     folder = Path(
         os.environ.get("SAKI_DATA_DIR")
         or QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)
